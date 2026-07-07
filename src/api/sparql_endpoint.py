@@ -390,7 +390,7 @@ def sparql_query():
 @sparql_blueprint.route('/endpoints', methods=['GET'])
 def listar_endpoints():
     """Lista todos los endpoints federados disponibles."""
-    
+
     endpoints = {}
     for alias, info in ENDPOINTS_FEDERADOS.items():
         endpoints[alias] = {
@@ -399,21 +399,168 @@ def listar_endpoints():
             'tipo': info.get('tipo', 'sparql'),
             'uso': f"SERVICE <{alias}> {{ ... }}"
         }
-    
+
+    if 'text/html' in request.headers.get('Accept', ''):
+        icons = {
+            'dbpedia':  '&#127758;',
+            'wikidata': '&#128202;',
+            'getty':    '&#127912;',
+            'europeana':'&#127963;',
+            'lobid':    '&#128218;',
+            'local':    '&#128196;',
+            'vivo':     '&#128196;',
+        }
+        type_colors = {'sparql': '#2e6da4', 'rest': '#27ae60'}
+
+        cards = ''
+        for alias, ep in endpoints.items():
+            icon   = icons.get(alias, '&#127760;')
+            tipo   = ep['tipo']
+            tcolor = type_colors.get(tipo, '#888')
+            url    = ep['url']
+            url_html = (f'<a href="{url}" target="_blank" class="ep-url">{url}</a>'
+                        if url.startswith('http') else f'<span class="ep-url-local">{url}</span>')
+            cards += f"""
+                <div class="ep-card">
+                    <div class="ep-icon">{icon}</div>
+                    <div class="ep-body">
+                        <div class="ep-head">
+                            <span class="ep-alias">{alias}</span>
+                            <span class="ep-type" style="background:{tcolor}">{tipo.upper()}</span>
+                        </div>
+                        <p class="ep-desc">{ep['descripcion']}</p>
+                        <div class="ep-row"><span class="ep-lbl">URL</span>{url_html}</div>
+                        <div class="ep-row"><span class="ep-lbl">Uso</span><code class="ep-uso">{ep['uso']}</code></div>
+                    </div>
+                </div>"""
+
+        ejemplo = (
+            'SELECT ?titulo ?abstract\n'
+            'WHERE {\n'
+            '    ?pub vivo:title ?titulo .\n'
+            '    SERVICE &lt;dbpedia&gt; {\n'
+            '        ?recurso dbo:abstract ?abstract .\n'
+            '        FILTER(LANG(?abstract) = "es")\n'
+            '    }\n'
+            '}\n'
+            'LIMIT 10'
+        )
+
+        html = f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Endpoints Federados SPARQL &mdash; UCLV</title>
+    <style>
+        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+        body {{ font-family: 'Segoe UI', Arial, sans-serif; background: #f0f2f5; color: #333; }}
+        header {{ background: linear-gradient(135deg, #1a3a5c, #2e6da4); color: white; padding: 28px 30px; }}
+        .top {{ display: flex; align-items: center; gap: 16px; }}
+        header h1 {{ font-size: 1.5rem; }}
+        header p {{ font-size: 0.9rem; opacity: 0.8; margin-top: 4px; }}
+        .badge {{ display: inline-block; background: rgba(255,255,255,0.2); border-radius: 20px; padding: 3px 12px; font-size: 0.75rem; margin-left: 8px; vertical-align: middle; }}
+        .back-btn {{ background: rgba(255,255,255,0.15); color: white; text-decoration: none; padding: 8px 16px; border-radius: 6px; font-size: 0.85rem; border: 1px solid rgba(255,255,255,0.3); white-space: nowrap; }}
+        .back-btn:hover {{ background: rgba(255,255,255,0.25); }}
+        main {{ max-width: 900px; margin: 32px auto; padding: 0 20px; }}
+        /* ---- info card ---- */
+        .info-card {{ background: white; border-radius: 10px; padding: 20px 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.07); margin-bottom: 24px; border-top: 4px solid #2e6da4; }}
+        .info-card h2 {{ font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1.5px; color: #888; margin-bottom: 10px; }}
+        .info-card p {{ font-size: 0.88rem; color: #555; line-height: 1.6; }}
+        /* ---- endpoint cards ---- */
+        .section-title {{ font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1.5px; color: #888; margin-bottom: 14px; }}
+        .ep-card {{ background: white; border-radius: 10px; padding: 20px 22px; box-shadow: 0 2px 8px rgba(0,0,0,0.07); margin-bottom: 14px; display: flex; gap: 18px; align-items: flex-start; border-left: 4px solid #2e6da4; }}
+        .ep-icon {{ font-size: 2rem; line-height: 1; padding-top: 2px; }}
+        .ep-body {{ flex: 1; min-width: 0; }}
+        .ep-head {{ display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }}
+        .ep-alias {{ font-size: 1rem; font-weight: 700; color: #1a3a5c; }}
+        .ep-type {{ color: white; font-size: 0.68rem; font-weight: 700; padding: 2px 9px; border-radius: 10px; letter-spacing: 0.5px; }}
+        .ep-desc {{ font-size: 0.86rem; color: #555; margin-bottom: 10px; }}
+        .ep-row {{ display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px; font-size: 0.84rem; }}
+        .ep-lbl {{ font-size: 0.72rem; font-weight: 700; color: #888; text-transform: uppercase; white-space: nowrap; min-width: 32px; }}
+        .ep-url {{ color: #2e6da4; text-decoration: none; word-break: break-all; }}
+        .ep-url:hover {{ text-decoration: underline; }}
+        .ep-url-local {{ color: #27ae60; font-weight: 600; }}
+        .ep-uso {{ background: #eef2f7; color: #1a3a5c; padding: 3px 8px; border-radius: 4px; font-size: 0.82rem; }}
+        /* ---- ejemplo card ---- */
+        .ejemplo-card {{ background: #1e2a3a; border-radius: 10px; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); margin-bottom: 24px; }}
+        .ejemplo-card .ej-header {{ display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }}
+        .ejemplo-card h2 {{ font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1.5px; color: #7a9cc0; }}
+        pre {{ font-family: 'Consolas','Cascadia Code','Courier New',monospace; font-size: 0.87rem; line-height: 1.65; white-space: pre-wrap; color: #cdd9e5; }}
+        .kw {{ color: #ff7b72; }}
+        .var {{ color: #79b8ff; }}
+        .svc {{ color: #ffab70; }}
+        .cmt {{ color: #6a9955; }}
+        .copy-btn {{ background: rgba(255,255,255,0.08); color: #7a9cc0; border: 1px solid rgba(255,255,255,0.15); padding: 5px 12px; border-radius: 5px; font-size: 0.78rem; cursor: pointer; }}
+        .copy-btn:hover {{ background: rgba(255,255,255,0.18); color: white; }}
+        footer {{ text-align: center; color: #aaa; font-size: 0.8rem; padding: 28px 20px; }}
+    </style>
+</head>
+<body>
+    <header>
+        <div class="top">
+            <div style="flex:1">
+                <h1>&#127760; Endpoints Federados <span class="badge">SPARQL</span></h1>
+                <p>Endpoints disponibles para consultas federadas con SERVICE &mdash; Repositorio UCLV</p>
+            </div>
+            <a href="/" class="back-btn">&#8592; Inicio</a>
+        </div>
+    </header>
+    <main>
+        <div class="info-card">
+            <h2>&#128161; C&#243;mo usar</h2>
+            <p>Incluye la cláusula <code><strong>SERVICE &lt;alias&gt; {{ subquery }}</strong></code> en tu consulta SPARQL
+            para federar con cualquiera de los endpoints listados abajo.
+            Envía tu consulta al endpoint principal: <code>/sparql?query=…</code></p>
+        </div>
+
+        <p class="section-title">&#128200; {len(endpoints)} endpoints disponibles</p>
+        {cards}
+
+        <div class="ejemplo-card">
+            <div class="ej-header">
+                <h2>&#128196; Ejemplo de consulta federada</h2>
+                <button class="copy-btn" id="copy-ej" onclick="copyEj()">&#128203; Copiar</button>
+            </div>
+            <pre id="ej-code">{ejemplo}</pre>
+        </div>
+    </main>
+    <footer>Universidad Central &ldquo;Marta Abreu&rdquo; de Las Villas</footer>
+    <script>
+        (function() {{
+            var pre = document.getElementById('ej-code');
+            var h = pre.innerHTML;
+            h = h.replace(/\\b(SELECT|WHERE|FILTER|LIMIT|SERVICE|OPTIONAL|UNION|GRAPH)\\b/g, '<span class="kw">$1</span>');
+            h = h.replace(/(\\?[\\w]+)/g, '<span class="var">$1</span>');
+            h = h.replace(/(&lt;[^&gt;]+&gt;)/g, '<span class="svc">$1</span>');
+            h = h.replace(/(#[^\\n]*)/g, '<span class="cmt">$1</span>');
+            pre.innerHTML = h;
+        }})();
+        function copyEj() {{
+            var text = document.getElementById('ej-code').textContent;
+            navigator.clipboard.writeText(text).then(function() {{
+                var b = document.getElementById('copy-ej');
+                b.textContent = '\\u2713 Copiado';
+                setTimeout(function() {{ b.innerHTML = '&#128203; Copiar'; }}, 2000);
+            }});
+        }}
+    </script>
+</body>
+</html>"""
+        return Response(html, mimetype='text/html')
+
     return jsonify({
         'endpoints_federados': endpoints,
         'uso': 'Usa SERVICE <alias> { subquery } en tu consulta SPARQL',
-        'ejemplo': '''
-SELECT ?titulo ?abstract
-WHERE {
-    ?pub vivo:title ?titulo .
-    SERVICE <dbpedia> {
-        ?recurso dbo:abstract ?abstract .
-        FILTER(LANG(?abstract) = "es")
-    }
-}
-LIMIT 10
-'''
+        'ejemplo': (
+            '\nSELECT ?titulo ?abstract\nWHERE {\n'
+            '    ?pub vivo:title ?titulo .\n'
+            '    SERVICE <dbpedia> {\n'
+            '        ?recurso dbo:abstract ?abstract .\n'
+            '        FILTER(LANG(?abstract) = "es")\n'
+            '    }\n'
+            '}\nLIMIT 10\n'
+        )
     })
 
 

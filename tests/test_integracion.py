@@ -100,12 +100,11 @@ class TestServerCompleto:
         assert data['status'] == 'ok'
     
     def test_index_tiene_endpoints_info(self, client):
-        """Verifica que el index tenga información de endpoints."""
+        """Verifica que el index contenga los enlaces a los endpoints."""
         response = client.get('/')
-        
+
         assert response.status_code == 200
-        data = response.get_json()
-        assert 'endpoints' in data
-        assert 'oai_pmh' in data['endpoints']
-        assert 'sparql' in data['endpoints']
-        assert 'api_rest' in data['endpoints']
+        contenido = response.data.decode('utf-8')
+        assert '/oai' in contenido
+        assert '/sparql' in contenido
+        assert '/api/v1' in contenido
